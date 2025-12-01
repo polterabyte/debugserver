@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - DOP-100 Logger</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: #4ec9b0;
+            margin-bottom: 20px;
+        }
+        
+        .nav {
+            margin-bottom: 30px;
+        }
+        
+        .nav a {
+            color: #4ec9b0;
+            text-decoration: none;
+            margin-right: 20px;
+        }
+        
+        .nav a:hover {
+            text-decoration: underline;
+        }
+        
+        .settings-form {
+            background: #252526;
+            border: 1px solid #3e3e42;
+            border-radius: 4px;
+            padding: 20px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #d4d4d4;
+            font-size: 14px;
+        }
+        
+        .form-group input {
+            width: 100%;
+            padding: 8px 12px;
+            background: #1e1e1e;
+            border: 1px solid #3e3e42;
+            border-radius: 4px;
+            color: #d4d4d4;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        
+        .form-group input:focus {
+            outline: none;
+            border-color: #4ec9b0;
+        }
+        
+        .form-group .help-text {
+            margin-top: 5px;
+            font-size: 12px;
+            color: #808080;
+        }
+        
+        .button-group {
+            margin-top: 30px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        button.primary {
+            background: #4ec9b0;
+            color: #1e1e1e;
+        }
+        
+        button.primary:hover {
+            background: #3db89a;
+        }
+        
+        button.secondary {
+            background: #3e3e42;
+            color: #d4d4d4;
+        }
+        
+        button.secondary:hover {
+            background: #4a4a4e;
+        }
+        
+        .message {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        .message.success {
+            background: #1e3a1e;
+            border: 1px solid #4ec9b0;
+            color: #4ec9b0;
+        }
+        
+        .message.error {
+            background: #3a1e1e;
+            border: 1px solid #f48771;
+            color: #f48771;
+        }
+        
+        .message.warning {
+            background: #3a3a1e;
+            border: 1px solid #dcdcaa;
+            color: #dcdcaa;
+        }
+        
+        .current-values {
+            background: #1e1e1e;
+            border: 1px solid #3e3e42;
+            border-radius: 4px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .current-values h3 {
+            color: #4ec9b0;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        
+        .current-values .value {
+            color: #808080;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Server Settings</h1>
+        
+        <div class="nav">
+            <a href="/">← Back to Logs</a>
+        </div>
+        
+        <div class="current-values" id="currentValues">
+            <h3>Current Configuration</h3>
+            <div class="value">Loading...</div>
+        </div>
+        
+        <div class="current-values" id="serverInfo" style="background: #1e3a1e; border-color: #4ec9b0;">
+            <h3>Server IP Addresses</h3>
+            <div class="value" id="serverIPs">Loading...</div>
+            <div class="value" style="margin-top: 10px; font-size: 11px; color: #808080;">
+                Use one of these IPs in your DOP-100 panel configuration
+            </div>
+            <div id="wslWarning" style="display: none; margin-top: 10px; padding: 10px; background: #3a3a1e; border: 1px solid #dcdcaa; border-radius: 4px; font-size: 11px; color: #dcdcaa;">
+                <strong>WSL Detected:</strong> If your Windows IP is different (e.g., 192.168.1.13), you may need to configure port forwarding.<br>
+                Run in Windows PowerShell (as Admin):<br>
+                <code style="color: #4ec9b0;">netsh interface portproxy add v4tov4 listenport=65432 listenaddress=0.0.0.0 connectport=65432 connectaddress=&lt;WSL_IP&gt;</code>
+            </div>
+        </div>
+        
+        <div class="settings-form">
+            <form id="settingsForm">
+                <div class="form-group">
+                    <label for="tcp_port">TCP Port</label>
+                    <input type="number" id="tcp_port" name="tcp_port" min="1" max="65535" required>
+                    <div class="help-text">Port for DOP-100 panel connections (requires server restart)</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="web_port">Web Port</label>
+                    <input type="number" id="web_port" name="web_port" min="1" max="65535" required>
+                    <div class="help-text">Port for web interface (requires server restart)</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="bind_host">Bind Host</label>
+                    <input type="text" id="bind_host" name="bind_host" required>
+                    <div class="help-text">IP address to bind to (0.0.0.0 for all interfaces, requires server restart)</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="poll_interval">Poll Interval (ms)</label>
+                    <input type="number" id="poll_interval" name="poll_interval" min="50" max="5000" required>
+                    <div class="help-text">Web interface refresh interval in milliseconds</div>
+                </div>
+                
+                <div class="button-group">
+                    <button type="submit" class="primary">Save Settings</button>
+                    <button type="button" class="secondary" onclick="loadConfig()">Reset</button>
+                </div>
+            </form>
+            
+            <div class="message" id="message"></div>
+        </div>
+    </div>
+
+    <script>
+        function showMessage(text, type) {
+            const msgEl = document.getElementById('message');
+            msgEl.textContent = text;
+            msgEl.className = `message ${type}`;
+            msgEl.style.display = 'block';
+            
+            if (type === 'success') {
+                setTimeout(() => {
+                    msgEl.style.display = 'none';
+                }, 5000);
+            }
+        }
+        
+        function updateCurrentValues(config) {
+            const el = document.getElementById('currentValues');
+            el.innerHTML = `
+                <h3>Current Configuration</h3>
+                <div class="value">TCP Port: ${config.tcp_port}</div>
+                <div class="value">Web Port: ${config.web_port}</div>
+                <div class="value">Bind Host: ${config.bind_host}</div>
+                <div class="value">Poll Interval: ${config.poll_interval} ms</div>
+            `;
+            
+            // Update server IPs
+            if (config.server_ips && config.server_ips.length > 0) {
+                const ipEl = document.getElementById('serverIPs');
+                ipEl.innerHTML = config.server_ips.map((ip, idx) => 
+                    idx === 0 ? `<strong style="color: #4ec9b0;">${ip}</strong> (Windows host)` : ip
+                ).join(', ');
+                
+                // Show WSL warning if multiple IPs (likely WSL environment)
+                if (config.server_ips.length > 1) {
+                    document.getElementById('wslWarning').style.display = 'block';
+                }
+            }
+        }
+        
+        function loadConfig() {
+            fetch('/api/config')
+                .then(response => response.json())
+                .then(config => {
+                    document.getElementById('tcp_port').value = config.tcp_port;
+                    document.getElementById('web_port').value = config.web_port;
+                    document.getElementById('bind_host').value = config.bind_host;
+                    document.getElementById('poll_interval').value = config.poll_interval;
+                    updateCurrentValues(config);
+                })
+                .catch(error => {
+                    console.error('Error loading config:', error);
+                    showMessage('Error loading configuration', 'error');
+                });
+        }
+        
+        document.getElementById('settingsForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = {
+                tcp_port: parseInt(document.getElementById('tcp_port').value),
+                web_port: parseInt(document.getElementById('web_port').value),
+                bind_host: document.getElementById('bind_host').value.trim(),
+                poll_interval: parseInt(document.getElementById('poll_interval').value)
+            };
+            
+            fetch('/api/config', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showMessage(data.error, 'error');
+                } else {
+                    showMessage(data.message || 'Settings saved successfully!', 'warning');
+                    updateCurrentValues(data.config);
+                    // Update poll interval if changed
+                    if (window.parent && window.parent.updatePollInterval) {
+                        window.parent.updatePollInterval(data.config.poll_interval);
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error saving config:', error);
+                showMessage('Error saving configuration', 'error');
+            });
+        });
+        
+        // Load config on page load
+        loadConfig();
+    </script>
+</body>
+</html>
+

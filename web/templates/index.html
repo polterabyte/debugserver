@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOP-100 Logger</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: #4ec9b0;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            margin-bottom: 20px;
+            padding: 10px;
+            background: #252526;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .status.connected {
+            color: #4ec9b0;
+        }
+        
+        .status.disconnected {
+            color: #f48771;
+        }
+        
+        .log-container {
+            background: #252526;
+            border: 1px solid #3e3e42;
+            border-radius: 4px;
+            padding: 15px;
+            max-height: 70vh;
+            overflow-y: auto;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        
+        .log-entry {
+            margin-bottom: 4px;
+            padding: 4px 8px;
+            border-left: 3px solid transparent;
+            word-wrap: break-word;
+            transition: background 0.1s ease;
+        }
+        
+        .log-entry:hover {
+            background: #2a2d2e;
+        }
+        
+        .log-entry[data-log-id] {
+            /* Ensure stable positioning */
+            min-height: 20px;
+        }
+        
+        .log-timestamp {
+            color: #808080;
+            margin-right: 10px;
+        }
+        
+        .log-message {
+            color: #d4d4d4;
+        }
+        
+        .log-entry[data-level="ERROR"] {
+            border-left-color: #f48771;
+        }
+        
+        .log-entry[data-level="WARNING"] {
+            border-left-color: #dcdcaa;
+        }
+        
+        .log-entry[data-level="INFO"] {
+            border-left-color: #4ec9b0;
+        }
+        
+        .log-id-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 0 6px;
+            margin-left: 6px;
+            border-radius: 10px;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border: 1px solid #3e3e42;
+            background: #1f2a2a;
+            color: #4ec9b0;
+        }
+        
+        .log-entry[data-level="ERROR"] .log-id-tag {
+            background: #3a2323;
+            color: #f48771;
+        }
+        
+        .log-entry[data-level="WARNING"] .log-id-tag {
+            background: #3a3523;
+            color: #dcdcaa;
+        }
+        
+        .empty-state {
+            text-align: center;
+            color: #808080;
+            padding: 40px;
+            font-style: italic;
+        }
+        
+        .stats {
+            margin-bottom: 10px;
+            color: #808080;
+            font-size: 12px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .controls input, .controls select {
+            background: #1e1e1e;
+            border: 1px solid #3e3e42;
+            color: #d4d4d4;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        
+        .controls button {
+            background: #3e3e42;
+            color: #d4d4d4;
+            border: 1px solid #3e3e42;
+            padding: 5px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .controls button:hover {
+            background: #4a4a4e;
+        }
+        
+        .log-entry.frame-separator {
+            border-left-color: #808080;
+            background: #2a2a2a;
+            font-style: italic;
+            color: #808080;
+            text-align: center;
+            padding: 8px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <h1>DOP-100 Logger</h1>
+            <div style="display: flex; gap: 15px; align-items: center;">
+                <a href="/settings" style="color: #4ec9b0; text-decoration: none; font-size: 14px;">⚙️ Settings</a>
+            </div>
+        </div>
+        <div class="status disconnected" id="status">Disconnected - Waiting for panel connection...</div>
+        <div class="stats" id="stats">Logs: 0</div>
+        
+        <div class="controls">
+            <label style="color: #808080; font-size: 12px;">
+                View Mode:
+                <select id="viewMode" onchange="changeViewMode()">
+                    <option value="all">All Logs</option>
+                    <option value="frame" selected>Current Frame Only</option>
+                    <option value="recent">Recent (Last 100)</option>
+                    <option value="last50">Last 50</option>
+                    <option value="last200">Last 200</option>
+                </select>
+            </label>
+            <div id="frameControls" style="display: none;">
+                <label style="color: #808080; font-size: 12px; margin-left: 10px;">
+                    Frame:
+                    <select id="frameSelect" onchange="changeFrame()" style="width: 120px;">
+                        <option value="current">Current</option>
+                    </select>
+                </label>
+                <span id="frameInfo" style="color: #808080; font-size: 11px; margin-left: 10px;"></span>
+            </div>
+            <button onclick="scrollToTop()">↑ Top</button>
+            <button onclick="scrollToBottom()">↓ Bottom</button>
+            <button onclick="clearLogs()">Clear Logs</button>
+        </div>
+        
+        <div class="stats" id="serverInfo" style="color: #808080; font-size: 12px; margin-bottom: 10px;">
+            Server IP: <span id="serverIPs">Loading...</span> | TCP Port: <span id="tcpPort">65432</span>
+            <span id="wslNote" style="display: none; color: #dcdcaa; margin-left: 10px;">(WSL: Use first IP for Windows network)</span>
+        </div>
+        <div class="log-container" id="logContainer">
+            <div class="empty-state">No logs yet. Waiting for panel to send logs...</div>
+        </div>
+    </div>
+
+    <script>
+        const logContainer = document.getElementById('logContainer');
+        const statusEl = document.getElementById('status');
+        const statsEl = document.getElementById('stats');
+        let lastLogCount = 0;
+        let pollInterval = 200; // ms
+        let hasConnectedOnce = false; // Track if we've ever successfully connected
+        let viewMode = 'frame'; // 'all', 'frame', 'recent', 'last50', 'last200'
+        let isUserScrolling = false;
+        let framesList = [];
+        let currentFrameId = null;
+        
+        // Load config and display server info
+        fetch('/api/config')
+            .then(response => response.json())
+            .then(config => {
+                pollInterval = config.poll_interval || 200;
+                // Restart polling with new interval
+                clearInterval(window.pollIntervalId);
+                window.pollIntervalId = setInterval(() => fetchLogs(), pollInterval);
+                
+                // Display server IPs and TCP port
+                if (config.server_ips && config.server_ips.length > 0) {
+                    const ipText = config.server_ips.map((ip, idx) => {
+                        // Highlight first IP (usually Windows host IP in WSL)
+                        return idx === 0 ? `<strong style="color: #4ec9b0;">${ip}</strong>` : ip;
+                    }).join(', ');
+                    document.getElementById('serverIPs').innerHTML = ipText;
+                    
+                    // Show WSL note if multiple IPs (likely WSL environment)
+                    if (config.server_ips.length > 1) {
+                        document.getElementById('wslNote').style.display = 'inline';
+                    }
+                }
+                if (config.tcp_port) {
+                    document.getElementById('tcpPort').textContent = config.tcp_port;
+                }
+            })
+            .catch(() => {
+                // Use default if config fails
+            });
+        
+        // Export function for settings page
+        window.updatePollInterval = function(interval) {
+            pollInterval = interval;
+            clearInterval(window.pollIntervalId);
+            window.pollIntervalId = setInterval(fetchLogs, pollInterval);
+        };
+
+        function parseLogLevel(message) {
+            const upper = message.toUpperCase();
+            if (upper.includes('[ERROR]') || upper.includes('ERROR')) return 'ERROR';
+            if (upper.includes('[WARNING]') || upper.includes('WARNING')) return 'WARNING';
+            if (upper.includes('[INFO]') || upper.includes('INFO')) return 'INFO';
+            return 'INFO';
+        }
+
+        function getLogDomId(log, index = 0) {
+            if (log && log.id !== undefined && log.id !== null) {
+                return String(log.id);
+            }
+            if (log && log.session_id && log.entry_id) {
+                return `${log.session_id}:${log.entry_id}`;
+            }
+            if (log && log.timestamp && log.message) {
+                return `${log.timestamp}|${log.message}|${index}`;
+            }
+            return `auto_${index}`;
+        }
+
+        function getDisplayLogId(log) {
+            if (log && log.entry_id) {
+                return String(log.entry_id);
+            }
+            if (log && log.id) {
+                const idStr = String(log.id);
+                if (idStr.includes(':')) {
+                    return idStr.split(':').pop();
+                }
+                return idStr;
+            }
+            return '';
+        }
+
+        function formatLogEntry(log, domId) {
+            const logId = domId || getLogDomId(log);
+            if (log.type === 'frame_separator') {
+                return `
+                    <div class="log-entry frame-separator" data-log-id="${logId}">
+                        ${escapeHtml(log.message)}
+                    </div>
+                `;
+            }
+            const level = parseLogLevel(log.message);
+            const displayId = getDisplayLogId(log);
+            const idTag = displayId ? `<span class="log-id-tag">${escapeHtml(displayId)}</span>` : '';
+            return `
+                <div class="log-entry" data-level="${level}" data-log-id="${logId}">
+                    <span class="log-timestamp">${log.timestamp}</span>
+                    ${idTag}
+                    <span class="log-message">${escapeHtml(log.message)}</span>
+                </div>
+            `;
+        }
+
+        function createLogElement(log, domId) {
+            const temp = document.createElement('div');
+            temp.innerHTML = formatLogEntry(log, domId);
+            return temp.firstElementChild;
+        }
+
+        function updateExistingLogElement(element, log, domId) {
+            element.setAttribute('data-log-id', domId);
+            if (log.type === 'frame_separator') {
+                element.className = 'log-entry frame-separator';
+                element.removeAttribute('data-level');
+                element.innerHTML = escapeHtml(log.message);
+                return;
+            }
+            element.classList.remove('frame-separator');
+            const level = parseLogLevel(log.message);
+            element.setAttribute('data-level', level);
+            let timestampEl = element.querySelector('.log-timestamp');
+            let messageEl = element.querySelector('.log-message');
+            if (!timestampEl || !messageEl) {
+                element.innerHTML = `
+                    <span class="log-timestamp">${log.timestamp}</span>
+                    <span class="log-message">${escapeHtml(log.message)}</span>
+                `;
+                timestampEl = element.querySelector('.log-timestamp');
+                messageEl = element.querySelector('.log-message');
+            }
+            if (timestampEl && timestampEl.textContent !== log.timestamp) {
+                timestampEl.textContent = log.timestamp;
+            }
+            if (messageEl && messageEl.textContent !== log.message) {
+                messageEl.textContent = log.message;
+            }
+
+            const displayId = getDisplayLogId(log);
+            let idTag = element.querySelector('.log-id-tag');
+            if (displayId && timestampEl) {
+                if (!idTag) {
+                    idTag = document.createElement('span');
+                    idTag.className = 'log-id-tag';
+                    timestampEl.insertAdjacentElement('afterend', idTag);
+                }
+                if (idTag.textContent !== displayId) {
+                    idTag.textContent = displayId;
+                }
+            } else if (idTag) {
+                idTag.remove();
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // Incremental DOM update to prevent flickering
+        function updateLogsIncremental(newLogs) {
+            const container = logContainer;
+            const existingElements = new Map();
+            const emptyState = container.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+            
+            container.querySelectorAll('[data-log-id]').forEach(el => {
+                const id = el.getAttribute('data-log-id');
+                if (id) {
+                    existingElements.set(id, el);
+                }
+            });
+            
+            const orderedElements = [];
+            const newElements = [];
+            
+            newLogs.forEach((log, index) => {
+                const id = getLogDomId(log, index);
+                let element = existingElements.get(id);
+                
+                if (element) {
+                    updateExistingLogElement(element, log, id);
+                } else {
+                    element = createLogElement(log, id);
+                    newElements.push(element);
+                }
+                
+                orderedElements.push(element);
+            });
+            
+            if (orderedElements.length === 0) {
+                container.innerHTML = '<div class="empty-state">No logs yet. Waiting for panel to send logs...</div>';
+                return;
+            }
+            
+            container.replaceChildren(...orderedElements);
+            
+            newElements.forEach(element => {
+                element.style.opacity = '0';
+                element.style.transition = 'opacity 0.2s ease';
+                requestAnimationFrame(() => {
+                    element.style.opacity = '1';
+                });
+            });
+        }
+
+        function getLogsToShow(logs, mode) {
+            if (mode === 'all') {
+                return logs;
+            } else if (mode === 'frame') {
+                // For frame mode, we'll get logs from API with mode=frame
+                return logs; // API will filter
+            } else if (mode === 'recent') {
+                return logs.slice(-100);
+            } else if (mode === 'last50') {
+                return logs.slice(-50);
+            } else if (mode === 'last200') {
+                return logs.slice(-200);
+            }
+            return logs;
+        }
+        
+        function updateFrameList() {
+            fetch('/api/frames')
+                .then(response => response.json())
+                .then(data => {
+                    framesList = data.frames || [];
+                    currentFrameId = data.current_frame_id || 0;
+                    
+                    const frameSelect = document.getElementById('frameSelect');
+                    const frameInfo = document.getElementById('frameInfo');
+                    
+                    if (viewMode === 'frame') {
+                        document.getElementById('frameControls').style.display = 'flex';
+                        
+                        // Update frame selector
+                        frameSelect.innerHTML = '<option value="current">Current Frame</option>';
+                        // Add frames in reverse order (newest first)
+                        for (let i = framesList.length - 1; i >= 0; i--) {
+                            const frame = framesList[i];
+                            if (!frame.is_current) {
+                                const option = document.createElement('option');
+                                option.value = frame.frame_id;
+                                option.textContent = `Frame ${frame.frame_id} (${frame.log_count} logs)`;
+                                frameSelect.appendChild(option);
+                            }
+                        }
+                        
+                        // Update frame info
+                        const currentFrame = framesList.find(f => f.is_current) || framesList[framesList.length - 1];
+                        if (currentFrame) {
+                            frameInfo.textContent = `Frame ${currentFrame.frame_id} • ${currentFrame.log_count} logs`;
+                        }
+                    } else {
+                        document.getElementById('frameControls').style.display = 'none';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching frames:', error);
+                });
+        }
+        
+        function changeFrame() {
+            const frameSelect = document.getElementById('frameSelect');
+            const selectedFrameId = frameSelect.value;
+            
+            if (selectedFrameId === 'current') {
+                fetchLogs('frame');
+            } else {
+                fetchLogs('frame', parseInt(selectedFrameId));
+            }
+        }
+
+        function updateLogs(data) {
+            const allLogs = data.logs || [];
+            const totalCount = data.total || data.count || 0;
+            const count = data.count || 0;
+            const connected = data.connected || false;
+            const connections = data.connections || 0;
+            const apiViewMode = data.view_mode || viewMode;
+
+            // Mark that we've successfully connected
+            if (data !== undefined) {
+                hasConnectedOnce = true;
+            }
+
+            // Update status based on connection, not just logs
+            if (connected) {
+                if (count > 0 || allLogs.length > 0) {
+                    statusEl.textContent = `Connected - Receiving logs (${connections} client${connections > 1 ? 's' : ''})`;
+                } else {
+                    statusEl.textContent = `Connected - Waiting for logs (${connections} client${connections > 1 ? 's' : ''})`;
+                }
+                statusEl.className = 'status connected';
+            } else {
+                statusEl.textContent = 'Disconnected - Waiting for panel connection...';
+                statusEl.className = 'status disconnected';
+            }
+
+            // Update stats based on view mode
+            if (apiViewMode === 'frame') {
+                statsEl.textContent = `Frame Mode: ${count} logs${totalCount > 0 ? ` / Total: ${totalCount}` : ''}`;
+            } else {
+                const logsToShow = getLogsToShow(allLogs, viewMode);
+                statsEl.textContent = `Showing: ${logsToShow.length} / Total: ${totalCount}`;
+            }
+
+            // Always update logs
+            const logsToShow = apiViewMode === 'frame' ? allLogs : getLogsToShow(allLogs, viewMode);
+            
+            if (count !== lastLogCount || allLogs.length > 0) {
+                lastLogCount = count;
+
+                if (logsToShow.length === 0) {
+                    if (apiViewMode === 'frame') {
+                        logContainer.innerHTML = '<div class="empty-state">No logs in current frame. Waiting for next cycle...</div>';
+                    } else {
+                        logContainer.innerHTML = '<div class="empty-state">No logs yet. Waiting for panel to send logs...</div>';
+                    }
+                } else {
+                    const wasNearBottom = logContainer.scrollHeight - logContainer.scrollTop - logContainer.clientHeight < 100;
+                    const scrollTop = logContainer.scrollTop;
+                    
+                    // Use incremental update to prevent flickering
+                    updateLogsIncremental(logsToShow);
+                    
+                    // Restore scroll position or auto-scroll to bottom
+                    if (wasNearBottom && !isUserScrolling && apiViewMode === 'frame') {
+                        requestAnimationFrame(() => {
+                            logContainer.scrollTop = logContainer.scrollHeight;
+                        });
+                    } else {
+                        // Try to maintain scroll position
+                        requestAnimationFrame(() => {
+                            const newScrollHeight = logContainer.scrollHeight;
+                            const oldScrollHeight = scrollTop + logContainer.clientHeight;
+                            if (Math.abs(newScrollHeight - oldScrollHeight) < 50) {
+                                logContainer.scrollTop = scrollTop;
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        
+        function changeViewMode() {
+            viewMode = document.getElementById('viewMode').value;
+            if (viewMode === 'frame') {
+                updateFrameList();
+            }
+            fetchLogs();
+        }
+        
+        function scrollToTop() {
+            logContainer.scrollTop = 0;
+        }
+        
+        function scrollToBottom() {
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+        
+        // Track user scrolling
+        logContainer.addEventListener('scroll', function() {
+            const isAtBottom = logContainer.scrollHeight - logContainer.scrollTop - logContainer.clientHeight < 50;
+            isUserScrolling = !isAtBottom;
+        });
+
+        function fetchLogs(mode, frameId) {
+            const url = mode ? `/api/logs?mode=${mode}${frameId ? '&frame_id=' + frameId : ''}` : 
+                        viewMode === 'frame' ? '/api/logs?mode=frame' : '/api/logs';
+            
+            fetch(url)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    updateLogs(data);
+                    // Update frame list if in frame mode
+                    if (viewMode === 'frame' || mode === 'frame') {
+                        updateFrameList();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching logs:', error);
+                    // Only show error if we've never successfully connected
+                    // Otherwise, keep the last known status (connection might be temporary)
+                    if (!hasConnectedOnce) {
+                        statusEl.textContent = 'Error connecting to server: ' + error.message;
+                        statusEl.className = 'status disconnected';
+                    }
+                    // If we had a connection before, don't change status on temporary errors
+                });
+        }
+
+        // Clear logs function
+        function clearLogs() {
+            if (confirm('Clear all log history?')) {
+                fetch('/api/clear', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            logContainer.innerHTML = '<div class="empty-state">Logs cleared. Waiting for new logs...</div>';
+                            lastLogCount = 0;
+                            statsEl.textContent = 'Logs: 0';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error clearing logs:', error);
+                    });
+            }
+        }
+
+        // Clear logs function
+        function clearLogs() {
+            if (confirm('Clear all log history?')) {
+                fetch('/api/clear', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            logContainer.innerHTML = '<div class="empty-state">Logs cleared. Waiting for new logs...</div>';
+                            lastLogCount = 0;
+                            statsEl.textContent = 'Logs: 0';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error clearing logs:', error);
+                    });
+            }
+        }
+
+        // Start polling
+        window.pollIntervalId = setInterval(() => fetchLogs(), pollInterval);
+        fetchLogs(); // Initial fetch
+        updateFrameList(); // Initial frame list update
+    </script>
+</body>
+</html>
+
